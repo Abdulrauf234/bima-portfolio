@@ -28,32 +28,23 @@ export default function AdminPage() {
     return () => unsubscribe();
   }, []);
 
-  const [isRegistering, setIsRegistering] = useState(false);
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setIsSubmitting(true);
 
     try {
-      if (isRegistering) {
-        const { createUserWithEmailAndPassword } = await import("firebase/auth");
-        await createUserWithEmailAndPassword(auth, email, password);
-      } else {
-        await signInWithEmailAndPassword(auth, email, password);
-      }
+      await signInWithEmailAndPassword(auth, email, password);
     } catch (err: any) {
       console.error("Authentication failed", err);
       if (err.code === "auth/configuration-not-found") {
         setAuthError(
           "Email/Password Sign-In is disabled in Firebase Console. Please go to Firebase Console → Authentication → Sign-in method and enable Email/Password."
         );
-      } else if (err.code === "auth/email-already-in-use") {
-        setAuthError("An account with this email already exists. Please switch to Sign In.");
       } else if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
-        setAuthError("Incorrect password or email. If you haven't created your account yet, click 'Register Admin Account'.");
+        setAuthError("Incorrect password or email. Please verify your credentials.");
       } else if (err.code === "auth/user-not-found") {
-        setAuthError("No account found with this email. Click 'Register Admin Account' below to create it.");
+        setAuthError("No account found with this email.");
       } else if (err.code === "auth/weak-password") {
         setAuthError("Password should be at least 6 characters long.");
       } else {
@@ -137,7 +128,7 @@ export default function AdminPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@bimaportfolio.com"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-xs font-semibold text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-colors"
+              className="w-full rounded-xl bg-slate-950 border border-slate-850 px-4 py-3 text-xs font-semibold text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-colors"
             />
           </div>
 
@@ -152,7 +143,7 @@ export default function AdminPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-xs font-semibold text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-colors"
+                className="w-full rounded-xl bg-slate-950 border border-slate-855 px-4 py-3 text-xs font-semibold text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-colors"
               />
               <KeyRound size={14} className="absolute right-3.5 top-3.5 text-slate-500 pointer-events-none" />
             </div>
@@ -165,30 +156,13 @@ export default function AdminPage() {
           >
             {isSubmitting ? (
               <>
-                <Loader2 size={15} className="animate-spin" /> {isRegistering ? "Creating Admin Account..." : "Authenticating..."}
+                <Loader2 size={15} className="animate-spin" /> Authenticating...
               </>
-            ) : isRegistering ? (
-              "Register Admin Account"
             ) : (
               "Sign In to Dashboard"
             )}
           </button>
         </form>
-
-        <div className="text-center pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegistering(!isRegistering);
-              setAuthError(null);
-            }}
-            className="text-xs font-semibold text-violet-400 hover:text-violet-300 underline cursor-pointer"
-          >
-            {isRegistering
-              ? "Already have an account? Sign In"
-              : "First time logging in? Click here to Register your Admin Account"}
-          </button>
-        </div>
 
         <div className="pt-4 border-t border-slate-800/60 text-center">
           <p className="text-[11px] text-slate-500 flex items-center justify-center gap-1">
