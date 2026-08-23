@@ -38,8 +38,16 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
   const addProject = () => {
     const newProject: Project = {
       id: `proj-${Date.now()}`,
+      slug: `new-project-${Date.now()}`,
       title: "New Project " + (projects.length + 1),
+      location: "Location TBD",
       category: "web",
+      description: "",
+      heroImage: "",
+      galleryImages: [],
+      featured: false,
+      published: true,
+      order: projects.length + 1,
       desc: "",
       longDesc: "",
       role: "",
@@ -282,14 +290,14 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
                     <div className="flex gap-2 items-center">
                       <input
                         type="color"
-                        value={currentProject.accentColor.startsWith("#") ? currentProject.accentColor : "#818cf8"}
+                        value={currentProject.accentColor && currentProject.accentColor.startsWith("#") ? currentProject.accentColor : "#818cf8"}
                         onChange={(e) => handleChange(activeTab, "accentColor", e.target.value)}
                         className="w-10 h-8 rounded-lg cursor-pointer bg-transparent border-0"
                       />
                       <input
                         type="text"
                         placeholder="#818cf8"
-                        value={currentProject.accentColor}
+                        value={currentProject.accentColor || "#818cf8"}
                         onChange={(e) => handleChange(activeTab, "accentColor", e.target.value)}
                         className="flex-1 rounded-xl bg-slate-950 border border-slate-850 px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-violet-500 transition-colors"
                       />

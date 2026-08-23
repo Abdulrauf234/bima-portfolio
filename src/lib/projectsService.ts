@@ -1,79 +1,420 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  getDoc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  serverTimestamp,
+  Timestamp,
+} from "firebase/firestore";
+import { ref, getDownloadURL, deleteObject } from "firebase/storage";
+import { getAuth } from "firebase/auth";
+import { db, storage } from "./firebase";
+
+const STORAGE_BUCKET = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "";
+
+
 export interface Project {
   id: string;
+  slug: string;
   title: string;
-  category: "mobile" | "web";
-  desc: string;
-  longDesc: string;
-  role: string;
-  year: string;
-  color: string;
-  accentColor: string;
+  location: string;
+  category: string; // e.g. "Residential", "Commercial", "Architecture", "Interior"
+  description: string;
+  heroImage: string;
+  galleryImages: string[];
+  featured: boolean;
+  published: boolean;
+  order: number;
+  createdAt?: string | Timestamp | Date;
+  updatedAt?: string | Timestamp | Date;
+
+  // Legacy field support for smooth fallback & backwards compatibility
+  desc?: string;
+  longDesc?: string;
+  role?: string;
+  year?: string;
+  color?: string;
+  accentColor?: string;
   mockupImg?: string;
 }
 
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "./firebase";
-
 export const DEFAULT_PROJECTS: Project[] = [
   {
-    id: "spark-pay",
-    title: "Spark Pay",
-    category: "mobile",
-    desc: "A polished mobile finance experience built for fast transfers, clean balance panels, and effortless payout flows.",
-    longDesc:
-      "Spark Pay is a modern digital wallet concept built around instant transfers, simplified transaction history, and clear payment confirmation. The interface focuses on bold card layouts, bright accent states, and an easy one-tap send experience for everyday spending.",
-    role: "Product UI Designer",
+    id: "nexa-finance",
+    slug: "nexa-finance",
+    title: "Nexa Finance",
+    location: "Lagos, NG",
+    category: "Fintech Dashboard",
+    description:
+      "A clean financial experience designed around clarity, trust and effortless navigation. Features real-time liquidity analytics, automated portfolio balancing, and high-frequency transfer controls.",
+    heroImage: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1600&q=80",
+    galleryImages: [
+      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+      "https://images.unsplash.com/photo-1543269865-cbf427effbad?auto=format&fit=crop&w=1200&q=80",
+    ],
+    featured: true,
+    published: true,
+    order: 1,
     year: "2026",
+    role: "Lead UI/UX Designer",
     color: "from-slate-900 to-sky-950",
     accentColor: "#38bdf8",
-    mockupImg: "/mockups/ChatGPT Image Jul 15, 2026, 10_35_41 PM.png",
   },
   {
-    id: "dentora-care",
-    title: "Dentora Care",
-    category: "web",
-    desc: "A premium dental clinic website with patient-focused booking, treatment highlights, and modern healthcare visuals.",
-    longDesc:
-      "Dentora Care is a responsive dental service landing page designed to build trust and highlight patient comfort. It uses bright photography, clean content cards, and informative service sections to guide visitors toward appointments and showcase expert care.",
-    role: "Brand UX Designer",
+    id: "vanta-studio",
+    slug: "vanta-studio",
+    title: "Vanta Studio",
+    location: "New York, US",
+    category: "Creative SaaS Platform",
+    description:
+      "A dark-mode first design workspace for digital product teams, focusing on spatial canvas organization, live multiplayer prototyping, and automated design system token management.",
+    heroImage: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80",
+    galleryImages: [
+      "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=1200&q=80",
+    ],
+    featured: false,
+    published: true,
+    order: 2,
     year: "2026",
-    color: "from-slate-900 to-cyan-950",
-    accentColor: "#22d3ee",
-    mockupImg: "/mockups/WhatsApp Image 2026-07-14 at 2.58.58 PM.jpeg",
+    role: "Product Designer & Frontend Architect",
+    color: "from-slate-900 to-indigo-950",
+    accentColor: "#818cf8",
   },
   {
-    id: "vogue-shop",
-    title: "Vogue Shop",
-    category: "mobile",
-    desc: "A luxury fashion shopping app that prioritizes curated brand storefronts, wishlist browsing, and refined product detail pages.",
-    longDesc:
-      "Vogue Shop blends editorial fashion styling with mobile commerce for an elevated shopping experience. The design emphasizes premium imagery, brand category navigation, and a sleek checkout rhythm for modern shoppers.",
-    role: "Mobile Commerce Designer",
+    id: "aura-health",
+    slug: "aura-health",
+    title: "Aura Health",
+    location: "Abuja, NG",
+    category: "Mobile Health App",
+    description:
+      "A calm, intuitive mobile health companion that simplifies telehealth consultations, metric tracking, and biometric check-ins through fluid micro-interactions and warm visual hierarchy.",
+    heroImage: "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1600&q=80",
+    galleryImages: [
+      "https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=1200&q=80",
+    ],
+    featured: false,
+    published: true,
+    order: 3,
     year: "2026",
-    color: "from-slate-900 to-pink-950",
-    accentColor: "#f472b6",
-    mockupImg: "/mockups/785shots_so.png",
+    role: "Mobile UI/UX Specialist",
+    color: "from-slate-900 to-emerald-950",
+    accentColor: "#34d399",
+  },
+  {
+    id: "kora-commerce",
+    slug: "kora-commerce",
+    title: "Kora Commerce",
+    location: "London, UK",
+    category: "E-commerce Experience",
+    description:
+      "An editorial luxury e-commerce platform blending high-fashion imagery with frictionless checkout flows, interactive lookbooks, and personalized collection curation.",
+    heroImage: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=80",
+    galleryImages: [
+      "https://images.unsplash.com/photo-1472851294608-062f824d29cc?auto=format&fit=crop&w=1200&q=80",
+    ],
+    featured: true,
+    published: true,
+    order: 4,
+    year: "2025",
+    role: "Digital Commerce Strategist",
+    color: "from-slate-900 to-rose-950",
+    accentColor: "#fb7185",
+  },
+  {
+    id: "flow-workspace",
+    slug: "flow-workspace",
+    title: "Flow Workspace",
+    location: "Berlin, DE",
+    category: "Productivity App",
+    description:
+      "A minimalist focus application combining contextual task grouping, distraction-free writing modes, and seamless cross-platform syncing.",
+    heroImage: "https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1600&q=80",
+    galleryImages: [
+      "https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?auto=format&fit=crop&w=1200&q=80",
+    ],
+    featured: false,
+    published: true,
+    order: 5,
+    year: "2025",
+    role: "Interaction Designer",
+    color: "from-slate-900 to-amber-950",
+    accentColor: "#fbbf24",
   },
 ];
 
 /**
- * Fetch all projects from Firestore or fall back to static defaults.
+ * Generate URL-friendly slug from title
  */
-export async function getProjects(): Promise<Project[]> {
+export function generateSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[\s-]+/g, "-");
+}
+
+/**
+ * Auto-convert Google Drive sharing links into direct image CDN URLs
+ */
+export function convertGoogleDriveUrl(url: string): string {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+
+  // Match /d/FILE_ID (supports lh3.googleusercontent.com/d/ID and drive.google.com/file/d/ID)
+  const matchD = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (matchD && matchD[1]) {
+    return `https://drive.google.com/uc?export=view&id=${matchD[1]}`;
+  }
+
+  // Match id=FILE_ID
+  const matchId = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (matchId && matchId[1]) {
+    return `https://drive.google.com/uc?export=view&id=${matchId[1]}`;
+  }
+
+  return trimmed;
+}
+
+/**
+ * Fetch all published projects for public display sorted by order
+ */
+export async function getPublishedProjects(): Promise<Project[]> {
   try {
-    const snapshot = await getDoc(doc(db, "portfolio", "projects"));
-    if (!snapshot.exists()) {
+    const projectsRef = collection(db, "projects");
+    const q = query(projectsRef, where("published", "==", true));
+    const querySnapshot = await getDocs(q);
+
+    if (querySnapshot.empty) {
+      return DEFAULT_PROJECTS.filter((p) => p.published);
+    }
+
+    const projects: Project[] = [];
+    querySnapshot.forEach((doc) => {
+      projects.push({ id: doc.id, ...doc.data() } as Project);
+    });
+
+    // Sort locally by order
+    projects.sort((a, b) => (a.order || 0) - (b.order || 0));
+    return projects.length > 0 ? projects : DEFAULT_PROJECTS.filter((p) => p.published);
+  } catch (error) {
+    console.warn("Firestore offline or empty, displaying portfolio defaults:", error);
+    return DEFAULT_PROJECTS.filter((p) => p.published);
+  }
+}
+
+/**
+ * Seed DEFAULT_PROJECTS to Firestore
+ */
+export async function seedDefaultProjects(): Promise<void> {
+  try {
+    for (let i = 0; i < DEFAULT_PROJECTS.length; i++) {
+      const proj = DEFAULT_PROJECTS[i];
+      const docRef = doc(db, "projects", proj.id);
+      await setDoc(docRef, { ...proj, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    }
+  } catch (err) {
+    console.error("Error seeding default projects:", err);
+  }
+}
+
+/**
+ * Fetch all projects for admin dashboard (published & unpublished)
+ */
+export async function getAllProjects(): Promise<Project[]> {
+  try {
+    const projectsRef = collection(db, "projects");
+    const querySnapshot = await getDocs(projectsRef);
+
+    if (querySnapshot.empty) {
+      // Seed asynchronously if collection is empty
+      seedDefaultProjects().catch(() => {});
       return DEFAULT_PROJECTS;
     }
 
-    const data = snapshot.data();
-    return Array.isArray(data?.projects) ? data.projects : DEFAULT_PROJECTS;
+    const projects: Project[] = [];
+    querySnapshot.forEach((doc) => {
+      projects.push({ id: doc.id, ...doc.data() } as Project);
+    });
+
+    projects.sort((a, b) => (a.order || 0) - (b.order || 0));
+    return projects.length > 0 ? projects : DEFAULT_PROJECTS;
   } catch (error) {
-    console.error("Error fetching projects from Firestore", error);
+    console.warn("Error fetching all projects from Firestore:", error);
     return DEFAULT_PROJECTS;
   }
 }
 
+/**
+ * Fetch single project by slug or ID
+ */
+export async function getProjectBySlug(slug: string): Promise<Project | null> {
+  try {
+    const projectsRef = collection(db, "projects");
+    const q = query(projectsRef, where("slug", "==", slug));
+    const querySnapshot = await getDocs(q);
+
+    if (!querySnapshot.empty) {
+      const docSnap = querySnapshot.docs[0];
+      return { id: docSnap.id, ...docSnap.data() } as Project;
+    }
+
+    // Try by ID directly
+    const docRef = doc(db, "projects", slug);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+      return { id: docSnap.id, ...docSnap.data() } as Project;
+    }
+
+    // Fallback to defaults
+    const found = DEFAULT_PROJECTS.find((p) => p.slug === slug || p.id === slug);
+    return found || null;
+  } catch (error) {
+    console.error("Error fetching project by slug:", error);
+    const found = DEFAULT_PROJECTS.find((p) => p.slug === slug || p.id === slug);
+    return found || null;
+  }
+}
+
+/**
+ * Create new project doc in Firestore
+ */
+export async function createProject(projectData: Partial<Project>): Promise<string> {
+  const title = projectData.title || "Untitled Project";
+  const slug = projectData.slug || generateSlug(title);
+
+  const heroImg = convertGoogleDriveUrl(projectData.heroImage || "");
+  const galleryImgs = (projectData.galleryImages || []).map((img) => convertGoogleDriveUrl(img));
+
+  const newDoc = {
+    title,
+    slug,
+    location: projectData.location || "Location TBD",
+    category: projectData.category || "Digital Product Design",
+    description: projectData.description || "",
+    heroImage: heroImg,
+    galleryImages: galleryImgs,
+    featured: projectData.featured ?? false,
+    published: projectData.published ?? true,
+    order: projectData.order ?? 100,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    // Legacy fields for UI compatibility
+    desc: projectData.description || projectData.desc || "",
+    longDesc: projectData.description || projectData.longDesc || "",
+    role: projectData.role || "Lead UI/UX Designer",
+    year: projectData.year || String(new Date().getFullYear()),
+    color: projectData.color || "from-slate-900 to-indigo-950",
+    accentColor: projectData.accentColor || "#818cf8",
+    mockupImg: heroImg || convertGoogleDriveUrl(projectData.mockupImg || ""),
+  };
+
+  const docRef = await addDoc(collection(db, "projects"), newDoc);
+  return docRef.id;
+}
+
+/**
+ * Save / Update project doc in Firestore
+ */
+export async function updateProject(id: string, projectData: Partial<Project>): Promise<void> {
+  const docRef = doc(db, "projects", id);
+  const title = projectData.title || "Untitled Project";
+
+  const heroImg = projectData.heroImage ? convertGoogleDriveUrl(projectData.heroImage) : undefined;
+  const galleryImgs = projectData.galleryImages
+    ? projectData.galleryImages.map((img) => convertGoogleDriveUrl(img))
+    : undefined;
+
+  const updatedDoc: Record<string, any> = {
+    ...projectData,
+    slug: projectData.slug || generateSlug(title),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (heroImg !== undefined) {
+    updatedDoc.heroImage = heroImg;
+    updatedDoc.mockupImg = heroImg;
+  }
+  if (galleryImgs !== undefined) {
+    updatedDoc.galleryImages = galleryImgs;
+  }
+  if (projectData.description) {
+    updatedDoc.desc = projectData.description;
+    updatedDoc.longDesc = projectData.description;
+  }
+
+  await setDoc(docRef, updatedDoc, { merge: true });
+}
+
+/**
+ * Delete project from Firestore
+ */
+export async function deleteProject(id: string): Promise<void> {
+  const docRef = doc(db, "projects", id);
+  await deleteDoc(docRef);
+}
+
+/**
+ * Upload image file via Next.js API route (server-side → Firebase Storage, no CORS)
+ */
+export async function uploadImageToStorage(
+  file: File,
+  folder: string = "projects",
+  onProgress?: (progress: number) => void
+): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Invalid file type. Please upload an image.");
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error("File size exceeds 8MB limit.");
+  }
+
+  if (onProgress) onProgress(20);
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("folder", folder);
+
+  if (onProgress) onProgress(40);
+
+  const response = await fetch("/api/upload", {
+    method: "POST",
+    body: formData,
+  });
+
+  if (onProgress) onProgress(80);
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: response.statusText }));
+    throw new Error(`Upload failed: ${err.error || response.statusText}`);
+  }
+
+  const { url } = await response.json();
+  if (!url) throw new Error("No download URL returned from upload.");
+
+  if (onProgress) onProgress(100);
+  return url;
+}
+
+// Retain legacy method signature for backward compatibility
+export async function getProjects(): Promise<Project[]> {
+  return getPublishedProjects();
+}
+
 export async function saveProjects(projects: Project[]): Promise<void> {
-  await setDoc(doc(db, "portfolio", "projects"), { projects }, { merge: true });
+  for (let i = 0; i < projects.length; i++) {
+    const proj = projects[i];
+    proj.order = i + 1;
+    if (proj.id && !proj.id.startsWith("proj-")) {
+      await updateProject(proj.id, proj);
+    } else {
+      await createProject(proj);
+    }
+  }
 }

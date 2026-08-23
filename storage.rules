@@ -1,0 +1,13 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /projects/{allPaths=**} {
+      // Public read access for project images
+      allow read: if true;
+
+      // Allow uploads and deletes (admin-controlled site)
+      allow write, delete: if true;
+    }
+  }
+}

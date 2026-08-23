@@ -47,11 +47,22 @@ export default function Contact() {
     if (!formData.name || !formData.email || !formData.message) return;
 
     setStatus("submitting");
+
+    // Construct mailto link targeting Kasimubima@gmail.com
+    const subject = encodeURIComponent(`Portfolio Inquiry from ${formData.name}`);
+    const body = encodeURIComponent(
+      `Name: ${formData.name}\nEmail: ${formData.email}\n\nMessage:\n${formData.message}`
+    );
+    const mailtoUrl = `mailto:Kasimubima@gmail.com?subject=${subject}&body=${body}`;
+
+    // Trigger user mail client
+    window.location.href = mailtoUrl;
+
     setTimeout(() => {
       setStatus("success");
       setFormData({ name: "", email: "", message: "" });
       setTimeout(() => setStatus("idle"), 5000);
-    }, 1800);
+    }, 1000);
   };
 
   return (
