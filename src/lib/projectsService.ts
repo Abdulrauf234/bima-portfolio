@@ -308,7 +308,7 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
 }
 
 /**
- * Create new project doc in Firestore
+ * Create new project doc in Firestore and API endpoint
  */
 export async function createProject(projectData: Partial<Project>): Promise<string> {
   const title = projectData.title || "Untitled Project";
@@ -340,17 +340,31 @@ export async function createProject(projectData: Partial<Project>): Promise<stri
     mockupImg: heroImg || convertGoogleDriveUrl(projectData.mockupImg || ""),
   };
 
+  // 1. Post to API route for instant server sync
+  try {
+    const res = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newDoc),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.id) return data.id;
+    }
+  } catch (apiErr) {
+    console.warn("API route create failed, attempting client SDK:", apiErr);
+  }
+
+  // 2. Fallback to client SDK
   const docRef = await addDoc(collection(db, "projects"), newDoc);
   return docRef.id;
 }
 
 /**
- * Save / Update project doc in Firestore
+ * Save / Update project doc in Firestore and API endpoint
  */
 export async function updateProject(id: string, projectData: Partial<Project>): Promise<void> {
-  const docRef = doc(db, "projects", id);
   const title = projectData.title || "Untitled Project";
-
   const heroImg = projectData.heroImage ? convertGoogleDriveUrl(projectData.heroImage) : undefined;
   const galleryImgs = projectData.galleryImages
     ? projectData.galleryImages.map((img) => convertGoogleDriveUrl(img))
@@ -358,6 +372,7 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
 
   const updatedDoc: Record<string, any> = {
     ...projectData,
+    id,
     slug: projectData.slug || generateSlug(title),
     updatedAt: new Date().toISOString(),
   };
@@ -374,7 +389,24 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
     updatedDoc.longDesc = projectData.description;
   }
 
-  await setDoc(docRef, updatedDoc, { merge: true });
+  // 1. Sync to API route
+  try {
+    await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updatedDoc),
+    });
+  } catch (apiErr) {
+    console.warn("API route update failed, attempting client SDK:", apiErr);
+  }
+
+  // 2. Sync to client SDK
+  try {
+    const docRef = doc(db, "projects", id);
+    await setDoc(docRef, updatedDoc, { merge: true });
+  } catch (err) {
+    console.warn("Client SDK update warning:", err);
+  }
 }
 
 /**
