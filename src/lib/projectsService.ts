@@ -183,9 +183,22 @@ export function convertGoogleDriveUrl(url: string): string {
 }
 
 /**
- * Fetch all published projects for public display sorted by order
+ * Fetch all published projects for public display sorted by order.
+ * Uses /api/projects endpoint first for universal cross-browser reliability.
  */
 export async function getPublishedProjects(): Promise<Project[]> {
+  try {
+    const res = await fetch("/api/projects", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return data;
+      }
+    }
+  } catch (apiErr) {
+    console.warn("API route fetch failed, falling back to direct Firestore client:", apiErr);
+  }
+
   try {
     const projectsRef = collection(db, "projects");
     const q = query(projectsRef, where("published", "==", true));
@@ -200,7 +213,6 @@ export async function getPublishedProjects(): Promise<Project[]> {
       projects.push({ id: doc.id, ...doc.data() } as Project);
     });
 
-    // Sort locally by order
     projects.sort((a, b) => (a.order || 0) - (b.order || 0));
     return projects.length > 0 ? projects : DEFAULT_PROJECTS.filter((p) => p.published);
   } catch (error) {
@@ -229,11 +241,22 @@ export async function seedDefaultProjects(): Promise<void> {
  */
 export async function getAllProjects(): Promise<Project[]> {
   try {
+    const res = await fetch("/api/projects?all=true", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return data;
+      }
+    }
+  } catch (apiErr) {
+    console.warn("API route fetch failed for admin, attempting client SDK:", apiErr);
+  }
+
+  try {
     const projectsRef = collection(db, "projects");
     const querySnapshot = await getDocs(projectsRef);
 
     if (querySnapshot.empty) {
-      // Seed asynchronously if collection is empty
       seedDefaultProjects().catch(() => {});
       return DEFAULT_PROJECTS;
     }
@@ -255,6 +278,10 @@ export async function getAllProjects(): Promise<Project[]> {
  * Fetch single project by slug or ID
  */
 export async function getProjectBySlug(slug: string): Promise<Project | null> {
+  const allProjs = await getAllProjects();
+  const foundInAll = allProjs.find((p) => p.slug === slug || p.id === slug);
+  if (foundInAll) return foundInAll;
+
   try {
     const projectsRef = collection(db, "projects");
     const q = query(projectsRef, where("slug", "==", slug));
@@ -265,14 +292,12 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
       return { id: docSnap.id, ...docSnap.data() } as Project;
     }
 
-    // Try by ID directly
     const docRef = doc(db, "projects", slug);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       return { id: docSnap.id, ...docSnap.data() } as Project;
     }
 
-    // Fallback to defaults
     const found = DEFAULT_PROJECTS.find((p) => p.slug === slug || p.id === slug);
     return found || null;
   } catch (error) {
@@ -353,11 +378,22 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
 }
 
 /**
- * Delete project from Firestore
+ * Delete project from Firestore & API endpoint
  */
 export async function deleteProject(id: string): Promise<void> {
-  const docRef = doc(db, "projects", id);
-  await deleteDoc(docRef);
+  if (!id) return;
+  try {
+    await fetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (apiErr) {
+    console.warn("API delete route failed, attempting client SDK delete:", apiErr);
+  }
+
+  try {
+    const docRef = doc(db, "projects", id);
+    await deleteDoc(docRef);
+  } catch (err) {
+    console.warn("Firestore client SDK delete error:", err);
+  }
 }
 
 /**
@@ -408,6 +444,21 @@ export async function getProjects(): Promise<Project[]> {
 }
 
 export async function saveProjects(projects: Project[]): Promise<void> {
+  // 1. Identify and delete projects removed by user in Admin
+  try {
+    const existing = await getAllProjects();
+    const activeIds = new Set(projects.map((p) => p.id).filter(Boolean));
+
+    for (const oldProj of existing) {
+      if (oldProj.id && !activeIds.has(oldProj.id)) {
+        await deleteProject(oldProj.id);
+      }
+    }
+  } catch (e) {
+    console.warn("Could not sync deletions:", e);
+  }
+
+  // 2. Save remaining/new projects
   for (let i = 0; i < projects.length; i++) {
     const proj = projects[i];
     proj.order = i + 1;

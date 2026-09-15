@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 const navItems = [
   { name: "Work", href: "#work" },
-  { name: "About", href: "#about" },
+  { name: "About", href: "/about" },
   { name: "Contact Me", href: "#contact" },
 ];
 
@@ -14,6 +15,8 @@ export default function Navbar() {
   const [activeSection, setActiveSection] = useState("work");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
+  const router = useRouter();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -41,12 +44,19 @@ export default function Navbar() {
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault();
-    const id = href.replace("#", "");
-    const target = document.getElementById(id);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth" });
-      setIsMobileMenuOpen(false);
+    if (href.startsWith("#")) {
+      const id = href.replace("#", "");
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth" });
+        setIsMobileMenuOpen(false);
+      }
+      return;
     }
+
+    // External route (app navigation)
+    setIsMobileMenuOpen(false);
+    router.push(href);
   };
 
   return (

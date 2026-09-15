@@ -12,6 +12,7 @@ import {
   generateSlug,
   convertGoogleDriveUrl,
 } from "@/lib/projectsService";
+import { getAboutInfo, saveAboutInfo, DEFAULT_ABOUT, AboutInfo } from "@/lib/aboutService";
 import {
   LayoutDashboard,
   FolderKanban,
@@ -35,6 +36,8 @@ import {
   CheckCircle2,
   AlertCircle,
   GripVertical,
+  User as UserIcon,
+  FileText,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -46,7 +49,7 @@ interface AdminDashboardProps {
 export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "projects" | "editor" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "projects" | "editor" | "about" | "settings">("overview");
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -54,6 +57,11 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
   const [galleryUploadProgress, setGalleryUploadProgress] = useState<number | null>(null);
   const [galleryUrlInput, setGalleryUrlInput] = useState("");
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  // About Page State
+  const [aboutData, setAboutData] = useState<AboutInfo>(DEFAULT_ABOUT);
+  const [isSavingAbout, setIsSavingAbout] = useState(false);
+  const [aboutUploadProgress, setAboutUploadProgress] = useState<number | null>(null);
 
   const showToast = (type: "success" | "error", message: string) => {
     setToast({ type, message });
@@ -75,7 +83,43 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
 
   useEffect(() => {
     loadProjects();
+    getAboutInfo()
+      .then((data) => {
+        if (data) setAboutData(data);
+      })
+      .catch((err) => console.warn("Could not load about info for admin:", err));
   }, []);
+
+  const handleSaveAbout = async () => {
+    setIsSavingAbout(true);
+    try {
+      await saveAboutInfo(aboutData);
+      showToast("success", "About page & Owner profile updated live!");
+    } catch (err: any) {
+      console.error("Save About Error:", err);
+      showToast("error", err?.message || "Failed to update About details.");
+    } finally {
+      setIsSavingAbout(false);
+    }
+  };
+
+  const handleAboutHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setAboutUploadProgress(0);
+      const downloadUrl = await uploadImageToStorage(file, "about/owner", (pct) => {
+        setAboutUploadProgress(pct);
+      });
+      setAboutData((prev) => ({ ...prev, heroImage: downloadUrl }));
+      showToast("success", "Owner profile photo uploaded successfully!");
+    } catch (err: any) {
+      showToast("error", err.message || "Upload failed.");
+    } finally {
+      setAboutUploadProgress(null);
+    }
+  };
 
   const handleCreateNew = () => {
     const newProj: Project = {
@@ -389,6 +433,17 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
                 <Edit size={15} /> Editor
               </button>
             )}
+
+            <button
+              onClick={() => setActiveTab("about")}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === "about"
+                  ? "bg-violet-600/10 border border-violet-500/40 text-violet-300"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+              }`}
+            >
+              <UserIcon size={15} /> About Page &amp; Hero
+            </button>
 
             <button
               onClick={() => setActiveTab("settings")}
@@ -1083,7 +1138,281 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
           </div>
         )}
 
-        {/* TAB 4: SETTINGS */}
+        {/* TAB 4: ABOUT PAGE & HERO PROFILE EDITOR */}
+        {activeTab === "about" && (
+          <div className="space-y-8 max-w-4xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+              <div>
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-400 uppercase tracking-wider mb-1">
+                  <UserIcon size={14} /> Owner Profile &amp; Hero Content
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight text-white">About Page Manager</h2>
+                <p className="text-xs text-slate-400">
+                  Edit the Owner Name, Hero Photo, UX Design Title, Biography, and Skills displayed on your public /about page.
+                </p>
+              </div>
+
+              <button
+                onClick={handleSaveAbout}
+                disabled={isSavingAbout}
+                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-bold text-white transition-all shadow-lg shadow-violet-600/10 cursor-pointer self-start sm:self-auto"
+              >
+                {isSavingAbout ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" /> Saving Changes...
+                  </>
+                ) : (
+                  <>
+                    <Check size={15} /> Save About Page
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="space-y-8">
+              {/* SECTION 1: HERO TEXT & OWNER IDENTIFIERS */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+                <h3 className="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles size={14} /> Owner Hero Text &amp; Titles
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Owner Name</span>
+                    <input
+                      type="text"
+                      value={aboutData.name || ""}
+                      onChange={(e) => setAboutData({ ...aboutData, name: e.target.value })}
+                      placeholder="e.g. Bima Rauf"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Main Title / Headline</span>
+                    <input
+                      type="text"
+                      value={aboutData.title || ""}
+                      onChange={(e) => setAboutData({ ...aboutData, title: e.target.value })}
+                      placeholder="e.g. Lead UI/UX Designer & Product Architect"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-400">UX Design Tagline / Subtitle</span>
+                  <textarea
+                    rows={2}
+                    value={aboutData.uxTitle || ""}
+                    onChange={(e) => setAboutData({ ...aboutData, uxTitle: e.target.value })}
+                    placeholder="e.g. Crafting human-centered digital experiences, wireframes, and scalable design systems"
+                    className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-violet-500"
+                  />
+                </label>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Status Badge Text</span>
+                    <input
+                      type="text"
+                      value={aboutData.badgeText || ""}
+                      onChange={(e) => setAboutData({ ...aboutData, badgeText: e.target.value })}
+                      placeholder="Available for Select Projects"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Location</span>
+                    <input
+                      type="text"
+                      value={aboutData.location || ""}
+                      onChange={(e) => setAboutData({ ...aboutData, location: e.target.value })}
+                      placeholder="Lagos / Abuja, NG"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Contact Email</span>
+                    <input
+                      type="email"
+                      value={aboutData.email || ""}
+                      onChange={(e) => setAboutData({ ...aboutData, email: e.target.value })}
+                      placeholder="contact@bimaportfolio.com"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* SECTION 2: OWNER HERO PHOTO */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+                <h3 className="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-2">
+                  <ImageIcon size={14} /> Owner Profile / Hero Image
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                  <div className="md:col-span-8 space-y-4">
+                    <label className="block space-y-1.5">
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Image Direct URL</span>
+                      <input
+                        type="text"
+                        value={aboutData.heroImage || ""}
+                        onChange={(e) =>
+                          setAboutData({ ...aboutData, heroImage: convertGoogleDriveUrl(e.target.value) })
+                        }
+                        placeholder="https://images.unsplash.com/... or Google Drive link"
+                        className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs font-mono text-white focus:outline-none focus:border-violet-500"
+                      />
+                    </label>
+
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold uppercase text-slate-400 block">
+                        Upload New Photo to Cloud
+                      </span>
+                      <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed border-slate-700 bg-slate-950/60 hover:bg-slate-950 text-xs font-semibold text-slate-300 cursor-pointer transition-colors">
+                        <Upload size={14} className="text-violet-400" />
+                        {aboutUploadProgress !== null
+                          ? `Uploading (${aboutUploadProgress}%)...`
+                          : "Choose Owner Photo File"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleAboutHeroUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Photo Preview */}
+                  <div className="md:col-span-4 flex flex-col items-center">
+                    <span className="text-[10px] font-mono text-slate-400 uppercase mb-2">Live Photo Preview</span>
+                    <div className="w-32 h-32 rounded-2xl overflow-hidden border-2 border-violet-500/40 bg-slate-950 relative shadow-xl">
+                      {aboutData.heroImage ? (
+                        <img
+                          src={convertGoogleDriveUrl(aboutData.heroImage)}
+                          alt="Owner Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-600 text-[10px]">
+                          No Photo
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 3: BIOGRAPHY & PHILOSOPHY */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+                <h3 className="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-2">
+                  <FileText size={14} /> Biography &amp; Design Approach
+                </h3>
+
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                    Biography Paragraphs (Separate each paragraph with an empty line)
+                  </span>
+                  <textarea
+                    rows={6}
+                    value={(aboutData.biography || []).join("\n\n")}
+                    onChange={(e) =>
+                      setAboutData({
+                        ...aboutData,
+                        biography: e.target.value.split("\n\n").filter(Boolean),
+                      })
+                    }
+                    placeholder="Paragraph 1...\n\nParagraph 2...\n\nParagraph 3..."
+                    className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-xs leading-relaxed text-white focus:outline-none focus:border-violet-500 font-light"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                    Design Philosophy / Quote
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={aboutData.approach || ""}
+                    onChange={(e) => setAboutData({ ...aboutData, approach: e.target.value })}
+                    placeholder="I don't design simply to make something look good..."
+                    className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-xs italic text-slate-200 focus:outline-none focus:border-violet-500"
+                  />
+                </label>
+              </div>
+
+              {/* SECTION 4: CONTRIBUTIONS & SKILLS */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+                <h3 className="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-2">
+                  <CheckCircle2 size={14} /> Key Contributions &amp; Skills
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">
+                      Contributions (comma separated)
+                    </span>
+                    <textarea
+                      rows={4}
+                      value={(aboutData.contributions || []).join(", ")}
+                      onChange={(e) =>
+                        setAboutData({
+                          ...aboutData,
+                          contributions: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                        })
+                      }
+                      placeholder="User research, Prototypes, Design systems"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">
+                      Skills (comma separated)
+                    </span>
+                    <textarea
+                      rows={4}
+                      value={(aboutData.skills || []).join(", ")}
+                      onChange={(e) =>
+                        setAboutData({
+                          ...aboutData,
+                          skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                        })
+                      }
+                      placeholder="UX Strategy, Figma, Wireframing, Prototyping"
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Save Footer Button */}
+              <div className="flex justify-end pt-4">
+                <button
+                  onClick={handleSaveAbout}
+                  disabled={isSavingAbout}
+                  className="flex items-center gap-2 px-8 py-3.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-bold text-white transition-all shadow-xl shadow-violet-600/20 cursor-pointer"
+                >
+                  {isSavingAbout ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" /> Saving About Page...
+                    </>
+                  ) : (
+                    <>
+                      <Check size={16} /> Save &amp; Publish About Profile
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: SETTINGS */}
         {activeTab === "settings" && (
           <div className="space-y-6 max-w-3xl">
             <div>

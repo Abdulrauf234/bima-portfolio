@@ -1,6 +1,7 @@
 import CursorGlow from "@/components/CursorGlow";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
+import AboutMe from "@/components/AboutMe";
 import Services from "@/components/Services";
 import Process from "@/components/Process";
 import Works from "@/components/Works";
@@ -22,8 +23,11 @@ export default function Home() {
       {/* Services & Expertise section (light theme) */}
       <Services />
 
-      {/* About & Process section (dark theme) */}
+      {/* Process section (dark theme) */}
       <Process />
+
+      {/* Interactive Compact About Me section */}
+      <AboutMe />
 
       {/* Featured Works section (dark theme) */}
       <Works />

@@ -99,7 +99,7 @@ function Card({ step }: { step: ProcessStep }) {
 export default function Process() {
   return (
     <section
-      id="about"
+      id="process"
       className="relative w-full bg-slate-950 px-6 py-28 text-white"
     >
       {/* Soft background glow decoration */}
