@@ -43,6 +43,15 @@ export default function Hero() {
       {/* Light grid background leak */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:14px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
 
+      <div className="hero-shape-field" aria-hidden="true">
+        <span className="hero-shape hero-circle hero-circle-one" />
+        <span className="hero-shape hero-square hero-square-one" />
+        <span className="hero-shape hero-circle hero-circle-two" />
+        <span className="hero-shape hero-square hero-square-two" />
+        <span className="hero-shape hero-circle hero-circle-three" />
+        <span className="hero-shape hero-square hero-square-three" />
+      </div>
+
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -66,7 +75,7 @@ export default function Hero() {
           variants={itemVariants}
           className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-6xl md:text-7xl"
         >
-          I'm <span className="bg-gradient-to-r from-violet-600 to-fuchsia-600 bg-clip-text text-transparent">Bima</span>,
+          I&apos;m <span className="bg-gradient-to-r from-violet-600 to-fuchsia-600 bg-clip-text text-transparent">Bima</span>,
           <br className="hidden sm:inline" /> A UI/UX Frontend Designer.
         </motion.h1>
 
@@ -85,7 +94,7 @@ export default function Hero() {
         >
           <button
             onClick={() => handleScrollTo("contact")}
-            className="group flex items-center justify-center gap-2 rounded-full bg-slate-900 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-black/10 transition-all hover:bg-slate-850"
+            className="group flex items-center justify-center gap-2 rounded-full bg-slate-900 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-black/10 transition-all hover:bg-slate-800"
           >
             Contact Me
             <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />

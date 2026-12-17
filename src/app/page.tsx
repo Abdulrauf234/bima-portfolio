@@ -6,6 +6,10 @@ import Services from "@/components/Services";
 import Process from "@/components/Process";
 import Works from "@/components/Works";
 import Playground from "@/components/Playground";
+import OngoingProjects from "@/components/OngoingProjects";
+import InspirationInsights from "@/components/InspirationInsights";
+import Workstations from "@/components/Workstations";
+import ThankYou from "@/components/ThankYou";
 import Contact from "@/components/Contact";
 
 export default function Home() {
@@ -32,8 +36,19 @@ export default function Home() {
       {/* Featured Works section (dark theme) */}
       <Works />
 
+      {/* Optional owner-managed projects in progress */}
+      <OngoingProjects />
+
+      {/* Owner-managed inspiration, intentionally empty until published */}
+      <InspirationInsights />
+
+      {/* Existing tools from the editable owner profile */}
+      <Workstations />
+
       {/* Interactive Physics Sandbox Playground (dark theme) */}
       <Playground />
+
+      <ThankYou />
 
       {/* Contact Section & Footer (light/dark adaptive) */}
       <Contact />

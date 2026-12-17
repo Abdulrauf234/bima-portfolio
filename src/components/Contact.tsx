@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Send, CheckCircle, MessageSquare, Briefcase, Mail } from "lucide-react";
+import { motion } from "framer-motion";
+import { Send, CheckCircle } from "lucide-react";
 
 const InstagramIcon = ({ size = 16 }: { size?: number }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -68,7 +68,7 @@ export default function Contact() {
   return (
     <section
       id="contact"
-      className="relative w-full bg-white px-6 pt-28 pb-12 text-slate-900 dark:bg-slate-950 dark:text-white"
+      className="relative w-full bg-white px-6 pt-14 pb-12 text-slate-900 dark:bg-slate-950 dark:text-white"
     >
       {/* Background radial highlight */}
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 h-[400px] w-[800px] rounded-full bg-violet-500/5 blur-[120px] pointer-events-none" />
@@ -85,7 +85,7 @@ export default function Contact() {
                 Get In Touch
               </div>
               <h2 className="text-3xl font-extrabold tracking-tight sm:text-5xl leading-tight">
-                Let's build something incredible together.
+                Let&apos;s build something incredible together.
               </h2>
             </div>
             
@@ -243,10 +243,10 @@ export default function Contact() {
             © {new Date().getFullYear()} Bima. All rights reserved.
           </div>
           
-          <div className="flex gap-6">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-3">
             <a href="#hero" className="hover:text-slate-900 dark:hover:text-white">Back to Top</a>
             <a href="#work" className="hover:text-slate-900 dark:hover:text-white">Works</a>
-            <a href="#about" className="hover:text-slate-900 dark:hover:text-white">Process</a>
+            <a href="#process" className="hover:text-slate-900 dark:hover:text-white">Process</a>
           </div>
         </div>
       </div>

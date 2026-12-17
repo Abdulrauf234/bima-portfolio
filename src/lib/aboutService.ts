@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "./firebase";
+import { db, getFirebaseAuthHeaders } from "./firebase";
 
 export interface AboutProjectItem {
   name: string;
@@ -20,6 +20,18 @@ export interface AboutEducation {
   year?: string;
 }
 
+export interface InsightEntry {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  imageUrl: string;
+  sourceUrl: string;
+  published: boolean;
+  order: number;
+  updatedAt?: string;
+}
+
 export interface AboutInfo {
   id?: string;
   name: string;
@@ -34,6 +46,7 @@ export interface AboutInfo {
   experience: AboutExperience[];
   education: AboutEducation[];
   tools: string[];
+  insights: InsightEntry[];
   email: string;
   location: string;
   updatedAt?: string;
@@ -110,9 +123,33 @@ export const DEFAULT_ABOUT: AboutInfo = {
     "Design Systems",
     "Tailwind / React"
   ],
+  insights: [],
   email: "contact@bimaportfolio.com",
   location: "Lagos / Abuja, NG"
 };
+
+export function validateInsightEntries(insights: InsightEntry[]): void {
+  for (const insight of insights) {
+    if (!insight.title.trim() || insight.title.length > 120) {
+      throw new Error("Inspiration item titles must be between 1 and 120 characters.");
+    }
+    if (!insight.category.trim() || insight.category.length > 60) {
+      throw new Error("Inspiration item categories must be between 1 and 60 characters.");
+    }
+    if (insight.description.length > 1000) {
+      throw new Error("Inspiration item descriptions cannot exceed 1000 characters.");
+    }
+    for (const [label, value] of [["Source link", insight.sourceUrl], ["Image URL", insight.imageUrl]]) {
+      if (!value.trim()) continue;
+      try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error();
+      } catch {
+        throw new Error(`${label} must be a valid http or https URL.`);
+      }
+    }
+  }
+}
 
 /**
  * Fetch owner about info. Uses /api/about endpoint first for universal cross-browser support.
@@ -128,6 +165,10 @@ export async function getAboutInfo(): Promise<AboutInfo> {
     }
   } catch (apiErr) {
     console.warn("API route fetch for About failed, trying Firestore client SDK:", apiErr);
+  }
+
+  if (!db) {
+    return DEFAULT_ABOUT;
   }
 
   try {
@@ -148,22 +189,27 @@ export async function getAboutInfo(): Promise<AboutInfo> {
  * Save owner about info to Firestore & API route
  */
 export async function saveAboutInfo(aboutData: Partial<AboutInfo>): Promise<void> {
+  const authHeaders = await getFirebaseAuthHeaders();
   const payload = {
     ...DEFAULT_ABOUT,
     ...aboutData,
     updatedAt: new Date().toISOString(),
   };
+  validateInsightEntries(payload.insights || []);
 
   try {
     const res = await fetch("/api/about", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
       throw new Error("Failed to save via API route");
     }
   } catch (apiErr) {
+    if (!db) {
+      throw new Error("Firebase is not configured. Add NEXT_PUBLIC_FIREBASE_* variables to .env.local.");
+    }
     console.warn("API route save failed, attempting direct Firestore save:", apiErr);
     const docRef = doc(db, "portfolio", "about");
     await setDoc(docRef, payload, { merge: true });

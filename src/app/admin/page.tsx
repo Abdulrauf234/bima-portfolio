@@ -21,6 +21,14 @@ export default function AdminPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    if (!auth) {
+      setAuthError(
+        "Firebase is not configured. Add your NEXT_PUBLIC_FIREBASE_* variables to .env.local and restart the server."
+      );
+      setLoading(false);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
@@ -30,6 +38,12 @@ export default function AdminPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!auth) {
+      setAuthError(
+        "Firebase is not configured. Add your NEXT_PUBLIC_FIREBASE_* variables to .env.local and restart the server."
+      );
+      return;
+    }
     setAuthError(null);
     setIsSubmitting(true);
 
@@ -56,6 +70,7 @@ export default function AdminPage() {
   };
 
   const handleLogout = async () => {
+    if (!auth) return;
     try {
       await signOut(auth);
     } catch (err) {

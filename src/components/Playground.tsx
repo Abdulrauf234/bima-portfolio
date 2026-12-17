@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { motion, useMotionValue, useTransform } from "framer-motion";
 import { Sliders, RefreshCw, Hand, Info } from "lucide-react";
 
@@ -8,6 +8,9 @@ export default function Playground() {
   const [stiffness, setStiffness] = useState(150);
   const [damping, setDamping] = useState(15);
   const [activeTab, setActiveTab] = useState<"spring" | "tilt">("spring");
+  const [sceneActive, setSceneActive] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(true);
+  const sceneRef = useRef<HTMLDivElement>(null);
 
   // Spring physics variables
   const constraintsRef = useRef(null);
@@ -19,6 +22,27 @@ export default function Playground() {
 
   const rotateX = useTransform(y, [0, 400], [15, -15]);
   const rotateY = useTransform(x, [0, 400], [-15, 15]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setSceneActive(entry.isIntersecting),
+      { threshold: 0.1 }
+    );
+    observer.observe(scene);
+
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updateMotionPreference = () => setMotionAllowed(!motionPreference.matches);
+    updateMotionPreference();
+    motionPreference.addEventListener("change", updateMotionPreference);
+
+    return () => {
+      observer.disconnect();
+      motionPreference.removeEventListener("change", updateMotionPreference);
+    };
+  }, []);
 
   function handleMouse(event: React.MouseEvent<HTMLDivElement, MouseEvent>) {
     const rect = cardRef.current?.getBoundingClientRect();
@@ -50,6 +74,33 @@ export default function Playground() {
           <p className="text-sm text-slate-400 leading-relaxed">
             Test my signature UI physics. Drag components or hover over elements to feel the responsiveness of premium motion design.
           </p>
+        </div>
+
+        <div
+          ref={sceneRef}
+          className="geometry-scene"
+          data-running={sceneActive && motionAllowed}
+          aria-hidden="true"
+        >
+          <svg className="geometry-connections" viewBox="0 0 960 240" preserveAspectRatio="none">
+            <path d="M25 168 174 60l128 126 128-105 138 88 159-112 205 100" />
+            <path d="m174 60 43 152m213-131 41 143m297-155 14 150" />
+          </svg>
+          <span className="geometry-shape shape-circle shape-one" />
+          <span className="geometry-shape shape-square shape-two" />
+          <span className="geometry-shape shape-circle shape-three" />
+          <span className="geometry-shape shape-square shape-four" />
+          <span className="geometry-shape shape-circle shape-five" />
+          <div className="cube-perspective">
+            <div className="rubiks-cube">
+              <div className="cube-face cube-front">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+              <div className="cube-face cube-back">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+              <div className="cube-face cube-right">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+              <div className="cube-face cube-left">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+              <div className="cube-face cube-top">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+              <div className="cube-face cube-bottom">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+            </div>
+          </div>
         </div>
 
         {/* Content Tabs */}

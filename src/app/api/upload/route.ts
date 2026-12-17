@@ -1,22 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { initializeApp, getApps, getApp } from "firebase/app";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
-
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-};
-
-// Use a separate Firebase app instance for the server route
-const serverApp = getApps().find((a) => a.name === "server") ??
-  initializeApp(firebaseConfig, "server");
-const serverStorage = getStorage(serverApp);
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { getStorageInstance } from "@/lib/firebase";
+import { requireFirebaseAuth } from "@/lib/serverAuth";
 
 export async function POST(request: NextRequest) {
+  const authError = await requireFirebaseAuth(request);
+  if (authError) return authError;
+
+  const serverStorage = getStorageInstance("server");
+  if (!serverStorage) {
+    return NextResponse.json(
+      { error: "Firebase Storage is not configured. Set NEXT_PUBLIC_FIREBASE_* in .env.local." },
+      { status: 503 }
+    );
+  }
+
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -44,11 +42,9 @@ export async function POST(request: NextRequest) {
 
     const downloadURL = await getDownloadURL(snapshot.ref);
     return NextResponse.json({ url: downloadURL });
-  } catch (error: any) {
-    console.error("[Upload API] Error:", error?.code, error?.message);
-    return NextResponse.json(
-      { error: error?.message || "Upload failed" },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Upload failed";
+    console.error("[Upload API] Error:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

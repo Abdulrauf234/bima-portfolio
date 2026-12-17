@@ -5,20 +5,15 @@ import {
   getDoc,
   setDoc,
   addDoc,
-  updateDoc,
   deleteDoc,
   query,
   where,
-  orderBy,
-  serverTimestamp,
   Timestamp,
+  DocumentData,
 } from "firebase/firestore";
-import { ref, getDownloadURL, deleteObject } from "firebase/storage";
+import { ref, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 import { getAuth } from "firebase/auth";
-import { db, storage } from "./firebase";
-
-const STORAGE_BUCKET = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "";
-
+import { db, storage, getFirebaseAuthHeaders } from "./firebase";
 
 export interface Project {
   id: string;
@@ -32,6 +27,9 @@ export interface Project {
   featured: boolean;
   published: boolean;
   order: number;
+  status?: "Planning" | "In Development" | "Testing" | "Coming Soon" | "Completed" | null;
+  progress?: number | null;
+  technologies?: string[];
   createdAt?: string | Timestamp | Date;
   updatedAt?: string | Timestamp | Date;
 
@@ -199,6 +197,10 @@ export async function getPublishedProjects(): Promise<Project[]> {
     console.warn("API route fetch failed, falling back to direct Firestore client:", apiErr);
   }
 
+  if (!db) {
+    return DEFAULT_PROJECTS.filter((p) => p.published);
+  }
+
   try {
     const projectsRef = collection(db, "projects");
     const q = query(projectsRef, where("published", "==", true));
@@ -225,6 +227,7 @@ export async function getPublishedProjects(): Promise<Project[]> {
  * Seed DEFAULT_PROJECTS to Firestore
  */
 export async function seedDefaultProjects(): Promise<void> {
+  if (!db) return;
   try {
     for (let i = 0; i < DEFAULT_PROJECTS.length; i++) {
       const proj = DEFAULT_PROJECTS[i];
@@ -240,8 +243,9 @@ export async function seedDefaultProjects(): Promise<void> {
  * Fetch all projects for admin dashboard (published & unpublished)
  */
 export async function getAllProjects(): Promise<Project[]> {
+  const headers = await getFirebaseAuthHeaders();
   try {
-    const res = await fetch("/api/projects?all=true", { cache: "no-store" });
+    const res = await fetch("/api/projects?all=true", { cache: "no-store", headers });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -250,6 +254,10 @@ export async function getAllProjects(): Promise<Project[]> {
     }
   } catch (apiErr) {
     console.warn("API route fetch failed for admin, attempting client SDK:", apiErr);
+  }
+
+  if (!db) {
+    return DEFAULT_PROJECTS;
   }
 
   try {
@@ -282,6 +290,10 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
   const foundInAll = allProjs.find((p) => p.slug === slug || p.id === slug);
   if (foundInAll) return foundInAll;
 
+  if (!db) {
+    return DEFAULT_PROJECTS.find((p) => p.slug === slug || p.id === slug) || null;
+  }
+
   try {
     const projectsRef = collection(db, "projects");
     const q = query(projectsRef, where("slug", "==", slug));
@@ -311,7 +323,9 @@ export async function getProjectBySlug(slug: string): Promise<Project | null> {
  * Create new project doc in Firestore and API endpoint
  */
 export async function createProject(projectData: Partial<Project>): Promise<string> {
-  const title = projectData.title || "Untitled Project";
+  const title = projectData.title?.trim();
+  if (!title) throw new Error("Project title is required.");
+  const authHeaders = await getFirebaseAuthHeaders();
   const slug = projectData.slug || generateSlug(title);
 
   const heroImg = convertGoogleDriveUrl(projectData.heroImage || "");
@@ -320,21 +334,24 @@ export async function createProject(projectData: Partial<Project>): Promise<stri
   const newDoc = {
     title,
     slug,
-    location: projectData.location || "Location TBD",
-    category: projectData.category || "Digital Product Design",
+    location: projectData.location || "",
+    category: projectData.category || "",
     description: projectData.description || "",
     heroImage: heroImg,
     galleryImages: galleryImgs,
     featured: projectData.featured ?? false,
-    published: projectData.published ?? true,
+    published: projectData.published ?? false,
     order: projectData.order ?? 100,
+    status: projectData.status ?? null,
+    progress: projectData.progress ?? null,
+    technologies: projectData.technologies ?? [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     // Legacy fields for UI compatibility
     desc: projectData.description || projectData.desc || "",
     longDesc: projectData.description || projectData.longDesc || "",
-    role: projectData.role || "Lead UI/UX Designer",
-    year: projectData.year || String(new Date().getFullYear()),
+    role: projectData.role || "",
+    year: projectData.year || "",
     color: projectData.color || "from-slate-900 to-indigo-950",
     accentColor: projectData.accentColor || "#818cf8",
     mockupImg: heroImg || convertGoogleDriveUrl(projectData.mockupImg || ""),
@@ -344,7 +361,7 @@ export async function createProject(projectData: Partial<Project>): Promise<stri
   try {
     const res = await fetch("/api/projects", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify(newDoc),
     });
     if (res.ok) {
@@ -356,6 +373,9 @@ export async function createProject(projectData: Partial<Project>): Promise<stri
   }
 
   // 2. Fallback to client SDK
+  if (!db) {
+    throw new Error("Firebase is not configured. Add NEXT_PUBLIC_FIREBASE_* variables to .env.local.");
+  }
   const docRef = await addDoc(collection(db, "projects"), newDoc);
   return docRef.id;
 }
@@ -364,19 +384,24 @@ export async function createProject(projectData: Partial<Project>): Promise<stri
  * Save / Update project doc in Firestore and API endpoint
  */
 export async function updateProject(id: string, projectData: Partial<Project>): Promise<void> {
-  const title = projectData.title || "Untitled Project";
-  const heroImg = projectData.heroImage ? convertGoogleDriveUrl(projectData.heroImage) : undefined;
+  const authHeaders = await getFirebaseAuthHeaders();
+  const title = projectData.title?.trim();
+  const heroImg = projectData.heroImage !== undefined
+    ? convertGoogleDriveUrl(projectData.heroImage)
+    : undefined;
   const galleryImgs = projectData.galleryImages
     ? projectData.galleryImages.map((img) => convertGoogleDriveUrl(img))
     : undefined;
 
-  const updatedDoc: Record<string, any> = {
+  const updatedDoc: DocumentData = {
     ...projectData,
     id,
-    slug: projectData.slug || generateSlug(title),
     updatedAt: new Date().toISOString(),
   };
 
+  if (projectData.slug || title) {
+    updatedDoc.slug = projectData.slug || generateSlug(title || "");
+  }
   if (heroImg !== undefined) {
     updatedDoc.heroImage = heroImg;
     updatedDoc.mockupImg = heroImg;
@@ -384,7 +409,7 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
   if (galleryImgs !== undefined) {
     updatedDoc.galleryImages = galleryImgs;
   }
-  if (projectData.description) {
+  if (projectData.description !== undefined) {
     updatedDoc.desc = projectData.description;
     updatedDoc.longDesc = projectData.description;
   }
@@ -393,7 +418,7 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
   try {
     await fetch("/api/projects", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify(updatedDoc),
     });
   } catch (apiErr) {
@@ -401,6 +426,7 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
   }
 
   // 2. Sync to client SDK
+  if (!db) return;
   try {
     const docRef = doc(db, "projects", id);
     await setDoc(docRef, updatedDoc, { merge: true });
@@ -414,12 +440,17 @@ export async function updateProject(id: string, projectData: Partial<Project>): 
  */
 export async function deleteProject(id: string): Promise<void> {
   if (!id) return;
+  const authHeaders = await getFirebaseAuthHeaders();
   try {
-    await fetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await fetch(`/api/projects?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders,
+    });
   } catch (apiErr) {
     console.warn("API delete route failed, attempting client SDK delete:", apiErr);
   }
 
+  if (!db) return;
   try {
     const docRef = doc(db, "projects", id);
     await deleteDoc(docRef);
@@ -443,31 +474,41 @@ export async function uploadImageToStorage(
     throw new Error("File size exceeds 8MB limit.");
   }
 
-  if (onProgress) onProgress(20);
-
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("folder", folder);
-
-  if (onProgress) onProgress(40);
-
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    body: formData,
-  });
-
-  if (onProgress) onProgress(80);
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({ error: response.statusText }));
-    throw new Error(`Upload failed: ${err.error || response.statusText}`);
+  if (!storage) {
+    throw new Error("Firebase Storage is not configured. Add NEXT_PUBLIC_FIREBASE_* variables to .env.local.");
+  }
+  if (!getAuth().currentUser) {
+    throw new Error("Sign in to the admin dashboard before uploading images.");
   }
 
-  const { url } = await response.json();
-  if (!url) throw new Error("No download URL returned from upload.");
+  const safeFolder = folder
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => segment.replace(/[^a-zA-Z0-9_-]/g, "_"))
+    .join("/");
+  if (!safeFolder) throw new Error("A valid upload folder is required.");
 
-  if (onProgress) onProgress(100);
-  return url;
+  const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+  const uploadTask = uploadBytesResumable(ref(storage, `${safeFolder}/${fileName}`), file, {
+    contentType: file.type,
+  });
+
+  return new Promise((resolve, reject) => {
+    uploadTask.on(
+      "state_changed",
+      (snapshot) => {
+        onProgress?.(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+      },
+      reject,
+      async () => {
+        try {
+          resolve(await getDownloadURL(uploadTask.snapshot.ref));
+        } catch (error) {
+          reject(error);
+        }
+      }
+    );
+  });
 }
 
 // Retain legacy method signature for backward compatibility
