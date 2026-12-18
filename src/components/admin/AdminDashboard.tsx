@@ -12,7 +12,7 @@ import {
   generateSlug,
   convertGoogleDriveUrl,
 } from "@/lib/projectsService";
-import { getAboutInfo, saveAboutInfo, DEFAULT_ABOUT, AboutInfo, InsightEntry } from "@/lib/aboutService";
+import { getAboutInfo, saveAboutInfo, DEFAULT_ABOUT, AboutInfo } from "@/lib/aboutService";
 import { auth, db, storage } from "@/lib/firebase";
 import {
   LayoutDashboard,
@@ -38,7 +38,6 @@ import {
   AlertCircle,
   User as UserIcon,
   FileText,
-  Lightbulb,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -54,7 +53,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "projects" | "ongoing" | "editor" | "about" | "workstations" | "insights" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "projects" | "ongoing" | "editor" | "about" | "workstations" | "settings">("overview");
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editorReturnTab, setEditorReturnTab] = useState<"projects" | "ongoing">("projects");
   const [isSaving, setIsSaving] = useState(false);
@@ -68,10 +67,6 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
   const [aboutData, setAboutData] = useState<AboutInfo>(DEFAULT_ABOUT);
   const [isSavingAbout, setIsSavingAbout] = useState(false);
   const [aboutUploadProgress, setAboutUploadProgress] = useState<number | null>(null);
-  const [insights, setInsights] = useState<InsightEntry[]>([]);
-  const [editingInsight, setEditingInsight] = useState<InsightEntry | null>(null);
-  const [isSavingInsight, setIsSavingInsight] = useState(false);
-  const [insightUploadProgress, setInsightUploadProgress] = useState<number | null>(null);
   const ongoingProjects = projects.filter((project) => project.status && project.status !== "Completed");
 
   const showToast = useCallback((type: "success" | "error", message: string) => {
@@ -108,7 +103,6 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       .then((data) => {
         if (active && data) {
           setAboutData(data);
-          setInsights(data.insights || []);
         }
       })
       .catch((err) => console.warn("Could not load about info for admin:", err));
@@ -117,67 +111,6 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       active = false;
     };
   }, [showToast]);
-
-  const handleSaveInsight = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!editingInsight) return;
-
-    setIsSavingInsight(true);
-    try {
-      const saved = {
-        ...editingInsight,
-        id: editingInsight.id || `insight-${Date.now()}`,
-        title: editingInsight.title.trim(),
-        category: editingInsight.category.trim(),
-        description: editingInsight.description.trim(),
-        imageUrl: editingInsight.imageUrl.trim(),
-        sourceUrl: editingInsight.sourceUrl.trim(),
-        updatedAt: new Date().toISOString(),
-      };
-      const next = editingInsight.id
-        ? insights.map((item) => item.id === saved.id ? saved : item)
-        : [...insights, saved];
-      await saveAboutInfo({ ...aboutData, insights: next });
-      setAboutData((current) => ({ ...current, insights: next }));
-      setInsights(next);
-      setEditingInsight(null);
-      showToast("success", "Inspiration item saved.");
-    } catch (error) {
-      showToast("error", error instanceof Error ? error.message : "Could not save inspiration item.");
-    } finally {
-      setIsSavingInsight(false);
-    }
-  };
-
-  const handleDeleteInsight = async (id: string) => {
-    if (!confirm("Delete this inspiration item?")) return;
-    try {
-      const next = insights.filter((item) => item.id !== id);
-      await saveAboutInfo({ ...aboutData, insights: next });
-      setAboutData((current) => ({ ...current, insights: next }));
-      setInsights(next);
-      showToast("success", "Inspiration item deleted.");
-    } catch (error) {
-      showToast("error", error instanceof Error ? error.message : "Could not delete inspiration item.");
-    }
-  };
-
-  const handleInsightImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !editingInsight) return;
-
-    try {
-      setInsightUploadProgress(0);
-      const imageUrl = await uploadImageToStorage(file, "inspiration", setInsightUploadProgress);
-      setEditingInsight((current) => current ? { ...current, imageUrl } : null);
-      showToast("success", "Image uploaded.");
-    } catch (error) {
-      showToast("error", error instanceof Error ? error.message : "Image upload failed.");
-    } finally {
-      setInsightUploadProgress(null);
-      event.target.value = "";
-    }
-  };
 
   const handleSaveAbout = async () => {
     setIsSavingAbout(true);
@@ -566,18 +499,6 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
               }`}
             >
               <UserIcon size={15} /> About Page &amp; Hero
-            </button>
-
-            <button
-              onClick={() => setActiveTab("insights")}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === "insights"
-                  ? "bg-violet-600/10 border border-violet-500/40 text-violet-300"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
-              }`}
-            >
-              <span className="flex items-center gap-3"><Lightbulb size={15} /> Inspiration</span>
-              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] text-slate-400 font-mono">{insights.length}</span>
             </button>
 
             <button
@@ -1690,78 +1611,6 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
                   {isSavingAbout ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : <><Check size={14} /> Save Workstations &amp; Applications</>}
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: SETTINGS */}
-        {activeTab === "insights" && (
-          <div className="max-w-5xl space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-5">
-              <div>
-                <h2 className="text-2xl font-bold text-white">Inspiration &amp; Insights</h2>
-                <p className="mt-1 text-xs text-slate-400">Publish only discoveries and links you provide. Unpublished items stay in this dashboard.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingInsight({ id: "", title: "", description: "", category: "", imageUrl: "", sourceUrl: "", published: false, order: insights.length + 1 })}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-800"
-              >
-                <Plus size={14} /> Add item
-              </button>
-            </div>
-
-            {editingInsight && (
-              <form onSubmit={handleSaveInsight} className="grid gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2">
-                <label className="space-y-1 text-xs text-slate-400">
-                  Title *
-                  <input required maxLength={120} value={editingInsight.title} onChange={(event) => setEditingInsight({ ...editingInsight, title: event.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
-                </label>
-                <label className="space-y-1 text-xs text-slate-400">
-                  Category *
-                  <input required maxLength={60} value={editingInsight.category} onChange={(event) => setEditingInsight({ ...editingInsight, category: event.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
-                </label>
-                <label className="space-y-1 text-xs text-slate-400 sm:col-span-2">
-                  Description
-                  <textarea rows={3} maxLength={1000} value={editingInsight.description} onChange={(event) => setEditingInsight({ ...editingInsight, description: event.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
-                </label>
-                <label className="space-y-1 text-xs text-slate-400">
-                  Source link
-                  <input type="url" value={editingInsight.sourceUrl} onChange={(event) => setEditingInsight({ ...editingInsight, sourceUrl: event.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
-                </label>
-                <div className="space-y-2 text-xs text-slate-400">
-                  Cover image URL
-                  <input type="url" value={editingInsight.imageUrl} onChange={(event) => setEditingInsight({ ...editingInsight, imageUrl: event.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-slate-200">
-                    <Upload size={13} /> {insightUploadProgress === null ? "Upload to Firebase Storage" : `Uploading ${insightUploadProgress}%`}
-                    <input type="file" accept="image/*" onChange={handleInsightImageUpload} className="hidden" />
-                  </label>
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-300 sm:col-span-2">
-                  <input type="checkbox" checked={editingInsight.published} onChange={(event) => setEditingInsight({ ...editingInsight, published: event.target.checked })} />
-                  Publish on the website
-                </label>
-                <div className="flex gap-2 sm:col-span-2">
-                  <button disabled={isSavingInsight} className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSavingInsight ? "Saving…" : "Save item"}</button>
-                  <button type="button" onClick={() => setEditingInsight(null)} className="rounded-lg border border-slate-700 px-4 py-2 text-xs text-slate-300">Cancel</button>
-                </div>
-              </form>
-            )}
-
-            <div className="space-y-3">
-              {insights.length === 0 && <p className="rounded-2xl border border-dashed border-slate-700 p-8 text-center text-sm text-slate-400">No inspiration items yet. Add an item when you have something to share.</p>}
-              {insights.map((item) => (
-                <article key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                  <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-white">{item.title}</h3>
-                    <p className="mt-1 text-xs text-slate-400">{item.category} · {item.published ? "Published" : "Draft"}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setEditingInsight({ ...item })} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:text-white" aria-label={`Edit ${item.title}`}><Edit size={14} /></button>
-                    <button type="button" onClick={() => handleDeleteInsight(item.id)} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:text-red-400" aria-label={`Delete ${item.title}`}><Trash2 size={14} /></button>
-                  </div>
-                </article>
-              ))}
             </div>
           </div>
         )}

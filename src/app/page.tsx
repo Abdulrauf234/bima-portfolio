@@ -7,7 +7,7 @@ import Process from "@/components/Process";
 import Works from "@/components/Works";
 import Playground from "@/components/Playground";
 import OngoingProjects from "@/components/OngoingProjects";
-import InspirationInsights from "@/components/InspirationInsights";
+import AccessibilityPlayground from "@/components/AccessibilityPlayground";
 import Workstations from "@/components/Workstations";
 import ThankYou from "@/components/ThankYou";
 import Contact from "@/components/Contact";
@@ -39,8 +39,8 @@ export default function Home() {
       {/* Optional owner-managed projects in progress */}
       <OngoingProjects />
 
-      {/* Owner-managed inspiration, intentionally empty until published */}
-      <InspirationInsights />
+      {/* Interactive accessibility testing tools */}
+      <AccessibilityPlayground />
 
       {/* Existing tools from the editable owner profile */}
       <Workstations />

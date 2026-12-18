@@ -2,26 +2,25 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, ArrowRight, MapPin, Sparkles, Loader2 } from "lucide-react";
+import { ArrowUpRight, ArrowRight, MapPin, Sparkles } from "lucide-react";
 import { getPublishedProjects, DEFAULT_PROJECTS, Project, convertGoogleDriveUrl } from "@/lib/projectsService";
 import Link from "next/link";
 
 export default function Works() {
-  const [projectsList, setProjectsList] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [projectsList, setProjectsList] = useState<Project[]>(
+    DEFAULT_PROJECTS.filter((project) => project.published),
+  );
 
   useEffect(() => {
-    setIsLoading(true);
     getPublishedProjects()
       .then((data) => {
         if (data && data.length > 0) {
           setProjectsList(data);
         } else {
-          setProjectsList(DEFAULT_PROJECTS);
+          setProjectsList(DEFAULT_PROJECTS.filter((project) => project.published));
         }
       })
-      .catch(() => setProjectsList(DEFAULT_PROJECTS))
-      .finally(() => setIsLoading(false));
+      .catch(() => setProjectsList(DEFAULT_PROJECTS.filter((project) => project.published)));
   }, []);
 
   // Separate featured project (first featured or first project) and supporting projects
@@ -57,17 +56,8 @@ export default function Works() {
           </div>
         </div>
 
-        {/* Loading Spinner State */}
-        {isLoading ? (
-          <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500">
-            <Loader2 size={24} className="animate-spin text-violet-400" />
-            <span className="text-xs font-mono uppercase tracking-wider">
-              Loading Showcase Projects...
-            </span>
-          </div>
-        ) : (
-          /* Editorial Composition Showcase Grid */
-          <div className="space-y-12">
+        {/* Editorial Composition Showcase Grid */}
+        <div className="space-y-12">
             
             {/* Featured Hero Project Card (Large Feature) */}
             {featuredProject && (
@@ -135,7 +125,6 @@ export default function Works() {
                           <ArrowUpRight size={16} />
                         </div>
                       </div>
-
                     </div>
 
                   </div>
@@ -211,7 +200,6 @@ export default function Works() {
             )}
 
           </div>
-        )}
 
       </div>
     </section>
